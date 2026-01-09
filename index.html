@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Học Tiếng Trung Pro - Fixed</title>
+    <script src="https://unpkg.com/pinyin-pro"></script>
+    <script src="data.js"></script>
+    <style>
+        :root { --primary: #00d2ff; --glass: rgba(255, 255, 255, 0.15); }
+        body { margin: 0; background: #000; font-family: -apple-system, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; color: white; }
+        .stars, .twinkling { position: absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:block; }
+        .stars { background:#000 url(https://www.script-tutorials.com/demos/259/images/stars.png) repeat top center; z-index:0; }
+        .twinkling { background:transparent url(https://www.script-tutorials.com/demos/259/images/twinkling.png) repeat top center; z-index:1; animation:move-twink-back 200s linear infinite; }
+        @keyframes move-twink-back { from {background-position:0 0;} to {background-position:-10000px 5000px;} }
+        .app-container { position: relative; z-index: 2; width: 92%; max-width: 400px; }
+        .tabs-row { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tabs-row button { flex: 1; padding: 12px; border-radius: 12px; border: none; background: var(--glass); color: white; font-weight: bold; cursor: pointer; backdrop-filter: blur(5px); }
+        .active { background: var(--primary) !important; color: black !important; }
+        .card { background: var(--glass); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.2); border-radius: 30px; padding: 30px 15px; min-height: 320px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; margin-bottom: 20px; }
+        h1 { font-size: 50px; margin: 0; text-shadow: 0 0 20px var(--primary); word-break: break-word; line-height: 1.2; }
+        .pinyin { font-size: 22px; color: var(--primary); margin: 15px 0 5px; font-weight: 600; min-height: 26px; }
+        .meaning { font-size: 20px; color: #ddd; min-height: 24px; }
+        input { width: 100%; padding: 16px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; margin-bottom: 12px; font-size: 16px; outline: none; box-sizing: border-box; }
+        .btn-main { background: #6c5ce7; color: white; padding: 18px; border-radius: 15px; border: none; width: 100%; font-weight: bold; font-size: 18px; cursor: pointer; box-shadow: 0 4px 15px rgba(108, 92, 231, 0.4); }
+        .hidden { display: none !important; }
+        .loader { border: 4px solid #f3f3f3; border-top: 4px solid var(--primary); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 20px auto; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="stars"></div><div class="twinkling"></div>
+    <div class="app-container">
+        <div class="tabs-row">
+            <button id="tab-flash" class="active" onclick="switchTab('flash')">Flashcard</button>
+            <button id="tab-search" onclick="switchTab('search')">Dịch thuật</button>
+        </div>
+
+        <div id="flash-section">
+            <select id="topic-select" onchange="changeTopic()" style="width:100%; padding:12px; border-radius:10px; margin-bottom:15px; background:var(--glass); color:white; border:none;">
+                <option value="travel">Chủ đề: Du lịch</option>
+                <option value="cooking">Chủ đề: Nấu ăn</option>
+                <option value="life">Chủ đề: Đời sống</option>
+                <option value="shopping">Chủ đề: Mua sắm</option>
+                <option value="office">Chủ đề: Công sở</option>
+            </select>
+            <div class="card" onclick="toggleResult()">
+                <h1 id="hz">...</h1>
+                <div id="flash-res" class="hidden">
+                    <p id="py" class="pinyin"></p>
+                    <p id="vn" class="meaning"></p>
+                </div>
+            </div>
+            <button class="btn-main" onclick="nextWord()">TỪ TIẾP THEO</button>
+        </div>
+
+        <div id="search-section" class="hidden">
+            <input type="text" id="search-input" placeholder="Nhập tiếng Việt (vd: bạn khỏe không)...">
+            <button class="btn-main" onclick="translateText()">DỊCH SANG TIẾNG TRUNG</button>
+            <div class="card" style="margin-top: 20px;">
+                <div id="loader" class="loader hidden"></div>
+                <div id="search-result-box">
+                    <h1 id="res-hz">?</h1>
+                    <p id="res-py" class="pinyin"></p>
+                    <p id="res-vn" class="meaning"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { pinyin } = pinyinPro;
+        let currentTopic = 'travel';
+        let currentWord = {};
+
+        function switchTab(tab) {
+            document.getElementById('flash-section').classList.toggle('hidden', tab !== 'flash');
+            document.getElementById('search-section').classList.toggle('hidden', tab !== 'search');
+            document.getElementById('tab-flash').classList.toggle('active', tab === 'flash');
+            document.getElementById('tab-search').classList.toggle('active', tab === 'search');
+        }
+
+        function speak(text) {
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'zh-CN';
+            msg.rate = 0.85;
+            window.speechSynthesis.speak(msg);
+        }
+
+        function nextWord() {
+            if(!window.dictionary) return;
+            const words = dictionary[currentTopic];
+            currentWord = words[Math.floor(Math.random() * words.length)];
+            document.getElementById('hz').innerText = currentWord.h;
+            document.getElementById('py').innerText = pinyin(currentWord.h);
+            document.getElementById('vn').innerText = currentWord.v;
+            document.getElementById('flash-res').classList.add('hidden');
+        }
+
+        function toggleResult() {
+            document.getElementById('flash-res').classList.toggle('hidden');
+            if(!document.getElementById('flash-res').classList.contains('hidden')) {
+                speak(currentWord.h);
+            }
+        }
+
+        function changeTopic() {
+            currentTopic = document.getElementById('topic-select').value;
+            nextWord();
+        }
+
+        // LOGIC DỊCH THUẬT MỚI: Sử dụng Google Translate API ổn định hơn
+        async function translateText() {
+            const input = document.getElementById('search-input').value.trim();
+            if (!input) return;
+
+            const loader = document.getElementById('loader');
+            const resBox = document.getElementById('search-result-box');
+            loader.classList.remove('hidden');
+            resBox.classList.add('hidden');
+
+            try {
+                // API ổn định hơn cho Tiếng Việt -> Tiếng Trung (Giản thể)
+                const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=vi&tl=zh-CN&dt=t&q=${encodeURIComponent(input)}`;
+                
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (data && data[0]) {
+                    let translatedText = "";
+                    data[0].forEach(item => { if(item[0]) translatedText += item[0]; });
+
+                    // Kiểm tra nếu kết quả bị rỗng hoặc lỗi
+                    if (!translatedText || translatedText === input) {
+                        throw new Error("Dịch không thành công");
+                    }
+
+                    document.getElementById('res-hz').innerText = translatedText;
+                    document.getElementById('res-py').innerText = pinyin(translatedText);
+                    document.getElementById('res-vn').innerText = `(${input})`;
+                    speak(translatedText);
+                }
+            } catch (error) {
+                console.error(error);
+                document.getElementById('res-hz').innerText = "Thử lại...";
+                // Fallback sang MyMemory nếu Google bị lỗi
+                try {
+                    const altUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(input)}&langpair=vi|zh-CN`;
+                    const altRes = await fetch(altUrl);
+                    const altData = await altRes.json();
+                    const text = altData.responseData.translatedText;
+                    document.getElementById('res-hz').innerText = text;
+                    document.getElementById('res-py').innerText = pinyin(text);
+                } catch(e) {
+                    document.getElementById('res-hz').innerText = "Lỗi kết nối";
+                }
+            } finally {
+                loader.classList.add('hidden');
+                resBox.classList.remove('hidden');
+            }
+        }
+
+        window.onload = () => { setTimeout(nextWord, 500); };
+    </script>
+</body>
+</html>
